@@ -2,9 +2,9 @@
   "version": "1.2.8",
   "notes": "",
   "exe": {
-    "sha256": "61BA7DBFB5B87956C10E0BF976A226D9D56354D740BDA61BC04D30B5E2B8DBD3",
+    "sha256": "93996C47207ED3FC0FE1A0C6DF0F291F92340DE7B62C2291EBCFA673217067A4",
     "url": "https://github.com/kele551/FoxPath/releases/download/v1.2.8/FoxPath.exe",
-    "size": 10489425,
+    "size": 10488993,
     "mirrors": [
       "https://github.com/kele551/FoxPath/releases/download/v1.2.8/FoxPath.exe"
     ]
