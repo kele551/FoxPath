@@ -2160,6 +2160,62 @@ LOG_TAIL_BYTES = 128 * 1024   # 超过上限时保留的尾部**字节数**(审�
 LOG_PANEL_LINES = 200      # 面板 /api/status 只回尾部这么多行
 LOG_QUEUE_MAX = 2000       # 面板没打开时队列也要有个上限, 不然会一直涨
 
+# ── 结构化运行日志：给智能体直接调取（2026-11-29 用户定「日志不是单纯记录」）──────
+# 落四个文件（都在数据目录）：运行日志.jsonl（机器筛）/ 运行日志.txt（人读）/
+# 错误摘要.json（去重告警，最多 30 条）/ 崩溃日志.txt（faulthandler 硬崩溃转储）。
+# 另外面板 GET /api/diag 一条取现场。模块坏了只是少一份日志，绝不影响代理主流程。
+try:
+    from 运行日志 import install as _rlog_install
+    from 运行日志 import log as _rlog_log
+    from 运行日志 import error as _rlog_error
+    from 运行日志 import summary_path as _rlog_summary
+
+    RLOG = _rlog_install(APP_NAME, DATA_DIR)
+except Exception:                                   # noqa: BLE001
+    RLOG = None
+
+    def _rlog_log(event, level="INFO", **fields):   # noqa: ARG001
+        return None
+
+    def _rlog_error(event, exc=None, **fields):     # noqa: ARG001
+        return None
+
+    def _rlog_summary(data_dir):                    # noqa: ARG001
+        return ""
+
+# ── 错误上报（2026-12-01）：脱敏后 POST 共享错误库，默认开启、用户可一键关闭 ──
+try:
+    import 错误上报 as _report
+except Exception:                                  # noqa: BLE001
+    class _ReportStub(object):
+        @staticmethod
+        def report(*a, **k):
+            return False
+        @staticmethod
+        def enabled(*a, **k):
+            return False
+        @staticmethod
+        def status():
+            return {'ok': None, 'msg': 'report module unavailable', 'ts': 0}
+    _report = _ReportStub()
+
+
+def _maybe_report(event, exc=None):
+    """真实错误点统一入口：异步上报，永不阻塞、永不抛异常。"""
+    try:
+        import threading as _th
+        _th.Thread(target=_report.report, args=(event, exc),
+                   kwargs={'base': DATA_DIR, 'cache_dir': DATA_DIR,
+                           'version': APP_VERSION if 'APP_VERSION' in globals() else '',
+                           'build_id': APP_VERSION if 'APP_VERSION' in globals() else ''},
+                   daemon=True).start()
+    except Exception:
+        pass
+
+_ERR_WORDS = ('失败', '错误', '异常', '超时', '打不开', '连不上', 'ERR', 'error')
+# 例行线路运维不算故障：这些词一出现多半是代理在换 IP / 复测，别塞满错误摘要
+_QUIET_WORDS = ('线路测速', '吞吐对比', '空闲期换岗', '断流', '复检', '通道重匹配', '连接日志聚合', '体检:')
+
 # 【2026-10-10 修·面板「日志」卡实际是空的】面板那条日志原来读的是 _log_q，
 # 而且是**读空式**读法（get_nowait 一路取到 Empty），面板 JS 又每 3 秒拿返回值
 # **整体替换** #log —— 两者一叠加：首次打开能刷出历史，3 秒后就被换成"这 3 秒里
@@ -2220,6 +2276,13 @@ def log(msg, debug=False):
         _log_q.put(line)
         _log_ring.append(line)               # 【2026-10-10】旁路环形缓冲, 面板只读它
         _log_to_file(line)
+        # 同一行再落一份结构化（JSON 行 + 去重摘要），智能体读这一份就够了
+        try:
+            _lv = ("WARN" if any(k in msg for k in _ERR_WORDS)
+                   and not any(q in msg for q in _QUIET_WORDS) else "INFO")
+            _rlog_log("日志", _lv, 内容=msg)
+        except Exception:                     # noqa: BLE001
+            pass
     try:
         print(line, flush=True)
     except Exception:
@@ -7351,6 +7414,11 @@ details.logwrap[open]>summary:before{transform:rotate(90deg)}
   .stats{grid-template-columns:minmax(0,1fr)}
   .top{align-items:flex-start}
 }
+/* ===== 苹果手感（§12.8）：按下即缩、松手弹簧、焦点环 ===== */
+:root{--ease-spring:cubic-bezier(.32,1.55,.5,1)}
+button,.btn,.card,.tab,.chip,.act,a.btn{transition:transform 150ms var(--ease-spring),background-color 150ms cubic-bezier(.25,.1,.25,1),border-color 150ms cubic-bezier(.25,.1,.25,1),box-shadow 200ms cubic-bezier(.25,.1,.25,1)}
+button:active,.btn:active,.card:active,.tab:active,.chip:active,.act:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--ac,#4c8dff);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -8593,6 +8661,53 @@ PANEL_PAGE = (PANEL_HTML.replace('__VERSION__', APP_VERSION)
               .replace('__AUTHOR__', AUTHOR).replace('__HOMEPAGE__', HOMEPAGE))
 
 
+def _scrub_text(s):
+    """诊断出口统一脱敏：真实 IPv4 打码（回环/0.0.0.0 保留）+ 本机路径/私人邮箱抹掉。
+    2026-11-30 加：/api/diag 的 errors/tail 是历史日志原文，里面可能拼过
+    GitHub 出口 IP（实测 20.205.243.166 直接进 tail），diag_text 有 _mask_ip
+    但 payload 没过，补上出口这一道。"""
+    s = str(s or '')
+    s = re.sub(r'\b(?:(?!127\.|0\.0\.0\.0)\d{1,3}\.){3}\d{1,3}\b',
+               lambda m: _mask_ip(m.group(0)), s)
+    s = re.sub(r'[A-Za-z]:\\(?:Harness|Users)[^\s"\']*', '[PATH]', s)
+    s = re.sub(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[EMAIL]', s)
+    return s
+
+
+def _diag_payload():
+    """给智能体看的现场：错误摘要（去重后最多 30 条）+ 最近 40 行结构化日志 + pid。
+    只读，不触发体检、不改代理、不动配置。"""
+    errors, tail = [], []
+    try:
+        p = _rlog_summary(DATA_DIR)
+        if p and os.path.exists(p):
+            with open(p, 'r', encoding='utf-8') as f:
+                summary = json.load(f) or {}
+            errors = summary.get('errors') or summary.get('items') or []
+    except Exception:                         # noqa: BLE001
+        errors = []
+    try:
+        with open(os.path.join(DATA_DIR, '运行日志.txt'), 'r',
+                  encoding='utf-8', errors='replace') as f:
+            tail = [ln.rstrip('\n') for ln in f.readlines()[-40:]]
+    except Exception:                         # noqa: BLE001
+        tail = []
+    # 出口脱敏（2026-11-30）：tail 每行 + errors 的文本字段统一过一遍，诊断文本会被复制外发
+    tail = [_scrub_text(ln) for ln in tail]
+    for e in errors:
+        if isinstance(e, dict):
+            for k in ('msg', 'stack', 'event', 'key'):
+                if e.get(k):
+                    e[k] = _scrub_text(e[k])
+    return {
+        'app': APP_NAME, 'version': APP_VERSION, 'pid': os.getpid(),
+        'uptime': int(time.time() - START_TS) if 'START_TS' in globals() else None,
+        'data_dir': DATA_DIR, 'errors': errors, 'tail': tail,
+        '错误上报': {'已开启': _report.enabled(DATA_DIR, DATA_DIR),
+                    '状态': _report.status()},
+    }
+
+
 class PanelHandler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -8610,6 +8725,12 @@ class PanelHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         except Exception:
             pass
+        if code >= 400:
+            # 4xx/5xx 才记账（正常面板轮询不记），哪条接口坏了智能体一眼看得出
+            try:
+                _rlog_log('http', 'WARN', 路径=self.path.split('?')[0], 状态=code)
+            except Exception:                 # noqa: BLE001
+                pass
 
     def do_GET(self):
         # 审查 M-6: 以前只有 POST 校验同源, GET 是敞开的 —— 任意网页/被挂马页面
@@ -8628,6 +8749,23 @@ class PanelHandler(BaseHTTPRequestHandler):
                        'application/x-ns-proxy-autoconfig')
         elif path in ('/', '/ui'):
             self._send(200, PANEL_PAGE.encode('utf-8'))
+        elif path == '/api/report/test':
+            if not _report.enabled(DATA_DIR, DATA_DIR):
+                self._send(200, json.dumps({'ok': False, '已开启': False,
+                                            'msg': '错误上报已被用户关闭'},
+                                           ensure_ascii=False).encode('utf-8'),
+                           'application/json; charset=utf-8')
+            else:
+                _report.report('上报链路测试', base=DATA_DIR, cache_dir=DATA_DIR,
+                               version=APP_VERSION if 'APP_VERSION' in globals() else '')
+                st = _report.status()
+                self._send(200, json.dumps({'ok': bool(st.get('ok')), '已开启': True,
+                                            '状态': st}, ensure_ascii=False).encode('utf-8'),
+                           'application/json; charset=utf-8')
+        elif path == '/api/diag':
+            # 智能体现场包：错误摘要 + 最近 40 行结构化日志 + pid/版本（只读）
+            self._send(200, json.dumps(_diag_payload(), ensure_ascii=False).encode('utf-8'),
+                       'application/json; charset=utf-8')
         elif path == '/api/history':
             # 【2026-10-24 新增】延迟曲线的数据源: 最近 N 小时（默认 3，最多 7 天）
             hours = _query_int(query, 'hours', 3, 1, HISTORY_KEEP_DAYS * 24)
@@ -9638,6 +9776,7 @@ if __name__ == '__main__':
         import traceback
         tb = traceback.format_exc()
         log('启动/运行失败:\n' + tb)
+        _maybe_report('启动运行失败', exc=__import__('sys').exc_info()[1])
         alert('狐径: 启动失败', '程序启动时出错, 已写入日志:\n%s\n\n%s'
               % (LOG_FILE, tb[-800:]))
         raise

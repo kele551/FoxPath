@@ -105,6 +105,9 @@ def main():
         '--noconsole',
         # 不加 --clean: 它会批量清缓存触发安全拦截。不 clean 也能正确增量构建。
         '--noconfirm',
+        # 2026-12-01: 中文模块名 错误上报 / 运行日志，显式编进 PYZ，frozen 下 import 才成功
+        '--hidden-import', '错误上报',
+        '--hidden-import', '运行日志',
         '--name', name,
         '--distpath', HERE,
         '--workpath', os.path.join(HERE, 'build'),
