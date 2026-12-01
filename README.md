@@ -267,7 +267,7 @@ PAC 设置清掉，不起代理、不开面板。万一程序被强杀、或者�
 
 ## 版本记录
 
-> 当前对外发布版本 **v1.2.7**（2026-11-26）。发行版、附件与升级源一律只发 **GitHub（唯一主源）**；GitCode（=AtomGit）只是 Pull 被动镜像，不建版、不传附件。完整逐版说明见 [CHANGELOG.md](docs/CHANGELOG.md) 与 [release-notes.md](docs/release-notes.md)。
+> 当前对外发布版本 **v1.2.8**（2026-11-26）。发行版、附件与升级源一律只发 **GitHub（唯一主源）**；GitCode（=AtomGit）只是 Pull 被动镜像，不建版、不传附件。完整逐版说明见 [CHANGELOG.md](docs/CHANGELOG.md) 与 [release-notes.md](docs/release-notes.md)。
 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |

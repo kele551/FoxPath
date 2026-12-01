@@ -1,12 +1,12 @@
 {
-  "version": "1.2.7",
+  "version": "1.2.8",
   "notes": "",
   "exe": {
-    "sha256": "8C3DCD6DD6F6D196C9DCEEF336D8BAAB2D732014DA2B17D27289F65C5988B52A",
-    "url": "https://github.com/kele551/FoxPath/releases/download/v1.2.7/FoxPath.exe",
-    "size": 10475662,
+    "sha256": "0A4AC0BD0385E9DDE97C71B2D646270F1F40DDA0D93DE1395DCF052CCC4DED65",
+    "url": "https://github.com/kele551/FoxPath/releases/download/v1.2.8/FoxPath.exe",
+    "size": 10489425,
     "mirrors": [
-      "https://github.com/kele551/FoxPath/releases/download/v1.2.7/FoxPath.exe"
+      "https://github.com/kele551/FoxPath/releases/download/v1.2.8/FoxPath.exe"
     ]
   }
 }
