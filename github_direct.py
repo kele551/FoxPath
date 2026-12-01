@@ -2196,7 +2196,19 @@ except Exception:                                  # noqa: BLE001
             return False
         @staticmethod
         def status():
-            return {'ok': None, 'msg': 'report module unavailable', 'ts': 0}
+            return {'ok': None, 'msg': 'report module unavailable', 'ts': 0, '队列': 0}
+        @staticmethod
+        def preview():
+            return {}
+        @staticmethod
+        def install(*a, **k):
+            return False
+        @staticmethod
+        def breadcrumb(*a, **k):
+            return None
+        @staticmethod
+        def shutdown():
+            return None
     _report = _ReportStub()
 
 
@@ -8704,7 +8716,8 @@ def _diag_payload():
         'uptime': int(time.time() - START_TS) if 'START_TS' in globals() else None,
         'data_dir': DATA_DIR, 'errors': errors, 'tail': tail,
         '错误上报': {'已开启': _report.enabled(DATA_DIR, DATA_DIR),
-                    '状态': _report.status()},
+                    '状态': _report.status(),
+                    '预览': _report.preview()},
     }
 
 
@@ -9586,6 +9599,11 @@ def tray_serve():
 
 def on_exit():
     """程序退出时, 如果我们正在管理系统代理, 把它还原成之前的样子。"""
+    # 2026-12-01: 先写会话结束记录（os._exit 不走 atexit，必须在这里收尾）
+    try:
+        _report.shutdown()
+    except Exception:
+        pass
     try:
         if proxy_on():
             log('程序退出, 还原系统代理')
@@ -9685,7 +9703,17 @@ def main():
         disable_proxy()
 
     load_health_cache()                # 启动先从磁盘缓存恢复候选池，消除冷启动空窗
+    try:
+        _report.install(DATA_DIR, DATA_DIR, version=APP_VERSION, build_id=APP_VERSION,
+                        provider='foxpath', role='main')
+        _report.breadcrumb('boot')
+    except Exception:                  # noqa: BLE001
+        pass
     start_proxy()
+    try:
+        _report.breadcrumb('proxy:start')
+    except Exception:                  # noqa: BLE001
+        pass
     start_panel()
     tray_serve()                       # 常驻托盘(右键退出 / 左键开面板), 两种模式都挂
     fetch_official_ips()
