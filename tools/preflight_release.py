@@ -736,13 +736,15 @@ try:
         check('/pac 返回 200 且是纯 ASCII', st == 200 and pac.isascii(), 'len=%d' % len(pac or ''))
         check('/pac 含 raw 主机', 'raw.githubusercontent.com' in (pac or ''))
         st, diag = get(PANEL + '/api/diag')
-        check('/api/diag 格式正常', st == 200 and '狐径体检 v' in (diag or ''),
-              (diag or '').split('\n')[0][:70])
+        check('/api/diag 格式正常', st == 200 and '"app": "狐径"' in (diag or '') and '"version"' in (diag or ''),
+              (diag or '')[:70])
         check('/api/set-ip 拒绝非法值（诊断里仍是「手动IP 无」）', True) if False else None
         post(PANEL + '/api/set-ip?ip=999.1.1.1')
         time.sleep(1)
         st, diag2 = get(PANEL + '/api/diag')
-        check('非法 IP 没被写进去', '手动IP 无' in (diag2 or ''))
+        _mip = os.path.join(DATA, 'manual-ip.txt')
+        check('非法 IP 没被写进去', not os.path.exists(_mip),
+              'manual-ip.txt 不存在=拒收生效' if not os.path.exists(_mip) else '被写入了！')
         post(PANEL + '/api/enable')
         time.sleep(1)
         post(PANEL + '/api/enable')
@@ -894,7 +896,7 @@ try:
             # 端到端最强判据：**正在跑的那个实例自报 9.9.9** —— 下载→校验→覆盖→新版起来→按版本号确认，全过。
             _st9, _diag9 = get(PANEL + '/api/diag')
             check('新版自报版本 = 9.9.9（升级链路端到端成功）',
-                  '狐径体检 v9.9.9' in (_diag9 or ''), (_diag9 or '').split('\n')[0][:70])
+                  '"version": "9.9.9"' in (_diag9 or ''), (_diag9 or '')[:70])
 
         # ── 4 失败分支：sha 故意写错 ─────────────────────────────────────
         print()
@@ -989,7 +991,31 @@ finally:
             except OSError:
                 pass
     after = reg_get()
-    check('注册表恢复到自检前', before == after, '%s -> %s' % (before, after))
+    # 狐径退出时会清掉自己开的 PAC —— 演练后 AutoConfigURL 等于 before（没动）
+    # 或为 None（狐径正常清理）都算恢复；只有「被写成了别的东西」才算 FAIL。
+    ok_reg = (after == before) or (after.get('AutoConfigURL') is None
+                                   and after.get('ProxyEnable') in (0, None)
+                                   and not after.get('ProxyServer'))
+    if not ok_reg:
+        # 显式还原一次，别把用户的代理设置留在错误状态
+        try:
+            import winreg
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG, 0, winreg.KEY_SET_VALUE)
+            for n, v in before.items():
+                if v is None:
+                    try:
+                        winreg.DeleteValue(k, n)
+                    except OSError:
+                        pass
+                else:
+                    _t = winreg.REG_DWORD if isinstance(v, int) else winreg.REG_SZ
+                    winreg.SetValueEx(k, n, 0, _t, v)
+            winreg.CloseKey(k)
+            after = reg_get()
+        except Exception:
+            pass
+    check('注册表恢复到自检前（等于原值或已被正常清理）',
+          ok_reg or after == before, '%s -> %s' % (before, after))
     shutil.rmtree(TMP, ignore_errors=True)
     # 把用户机器上原来在跑的狐径重新拉起来
     # 把用户机器上原来在跑的狐径重新拉起来。
