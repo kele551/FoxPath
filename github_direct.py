@@ -7041,7 +7041,7 @@ def _spawn_helper(exe, new, ver, silent=False):
         # ★ 环境必须先擦一遍 _PYI_* 再给小助手(脚本里还会再擦一次, 双保险):
         # 小助手是用我们(单文件 exe 的 Python 子进程)的环境起来的, 而这份环境里有
         # PyInstaller 的记账变量; 它们会让"新版本"的引导程序误以为已经解过包。
-        subprocess.Popen(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+        subprocess.Popen([_ps_exe(), '-NoProfile', '-ExecutionPolicy', 'Bypass',
                           '-WindowStyle', 'Hidden', '-File', helper],
                          creationflags=flags, stdin=devnull, stdout=devnull,
                          stderr=devnull, close_fds=True, env=clean_pyi_env())
@@ -7049,6 +7049,21 @@ def _spawn_helper(exe, new, ver, silent=False):
     except Exception as e:
         log('升级: 放小助手失败 %s' % e)
         return False
+
+
+def _ps_exe():
+    """Windows PowerShell 的绝对路径。
+
+    2026-12-01 线上缺陷：这里原来写死 'powershell.exe'，靠 PATH 找。有些环境（含本机
+    某些启动方式的会话）PATH 里没有 System32，于是小助手压根起不来 —— 具体表现是
+    「升级结果: 失败 (没能启动升级小助手)」，用户点升级毫无反应。系统盘那一条是固定
+    存在的，直接用它，找不到才退回 PATH。
+    """
+    fixed = os.path.join(os.environ.get('SystemRoot') or r'C:\Windows',
+                         'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    if os.path.isfile(fixed):
+        return fixed
+    return 'powershell.exe'
 
 
 def _verify_download(path, node, sha):
