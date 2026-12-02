@@ -17,6 +17,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'github_direct.py')
+# 2026-12-02: 入口换启动壳，主程序改为随包数据（详见 app.py 顶部说明）
+APP = os.path.join(HERE, 'app.py')
 ICO = os.path.join(HERE, 'app.ico')
 
 
@@ -72,14 +74,35 @@ def ver_tuple(ver):
     return tuple((n + [0, 0, 0, 0])[:4])
 
 
+def hidden_imports(path):
+    """主程序不再当入口，PyInstaller 静态分析看不到它的 import，按 AST 补 --hidden-import。"""
+    import ast
+    tree = ast.parse(open(path, 'r', encoding='utf-8').read())
+    names, seen, out = [], set(), []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                names.append(node.module)
+                # from ctypes import wintypes 这种，真正要的是子模块 ctypes.wintypes
+                names += [node.module + '.' + a.name for a in node.names if a.name != '*']
+    for n in names:
+        if n and n not in seen and not n.startswith('.'):
+            seen.add(n)
+            out.append(n)
+    return out
+
+
 def main():
-    for p in (SRC, ICO):
+    for p in (SRC, APP, ICO):
         if not os.path.isfile(p):
             raise SystemExit('缺文件, 没法打包: ' + p)
 
     ver = read_version()
     # 2026-09-22 用户要求: 文件名不带版本号(鼠标悬停/属性里看版本), 所以产物固定叫 FoxPath.exe
     name = 'FoxPath'
+    _dbg = bool(os.environ.get('FOXPATH_BUILD_CONSOLE'))   # 临时诊断用：控制台版
     # 把版本信息写进 exe 的资源, 悬停与"属性-详细信息"才看得到
     _bd = os.path.join(HERE, 'build')
     os.makedirs(_bd, exist_ok=True)
@@ -102,7 +125,7 @@ def main():
     cmd = [
         sys.executable, '-m', 'PyInstaller',
         '--onefile',
-        '--noconsole',
+        '--console' if _dbg else '--noconsole',
         # 不加 --clean: 它会批量清缓存触发安全拦截。不 clean 也能正确增量构建。
         '--noconfirm',
         # 2026-12-01: 中文模块名 错误上报 / 运行日志，显式编进 PYZ，frozen 下 import 才成功
@@ -114,8 +137,13 @@ def main():
         '--specpath', os.path.join(HERE, 'build'),
         '--version-file', verfile,
         '--icon', ICO,
-        SRC,
+        # 主程序作为数据进包：exe 同级同名文件才能顶替它（热更的前提）
+        '--add-data', SRC + os.pathsep + '.',
+        '--hidden-import', 'hotpatch_foxpath',
     ]
+    for _h in hidden_imports(SRC):
+        cmd += ['--hidden-import', _h]
+    cmd.append(APP)
     print('打包命令:', ' '.join(cmd))
     r = subprocess.run(cmd, cwd=HERE)
     if r.returncode != 0:
@@ -123,6 +151,8 @@ def main():
         return r.returncode
 
     exe = target
+    if _dbg:
+        exe = os.path.join(HERE, name + '.exe')
     if not os.path.isfile(exe):
         print('打包完成但没找到产物:', exe)
         return 1

@@ -69,7 +69,7 @@ except Exception:
     UPDATE_SIG_AVAILABLE = False
 
 APP_NAME = '狐径'
-APP_VERSION = '1.2.8'
+APP_VERSION = '1.3.0'
 # 署名（一处定义，界面/日志/属性/README 都用它，避免各写各的）
 AUTHOR = '海风（kele551）'
 AUTHOR_ASCII = 'HaiFeng (kele551)'
@@ -2149,6 +2149,23 @@ def _data_dir():
 
 
 DATA_DIR = _data_dir()
+
+
+def _patch_seq():
+    """已生效的热更补丁序号；没装补丁返回 0（只给 /api/status 上报）。"""
+    try:
+        import json as _json
+        if getattr(sys, 'frozen', False):
+            root = os.path.dirname(os.path.abspath(sys.executable))
+        else:
+            root = os.path.dirname(os.path.abspath(__file__))
+        fp = os.path.join(root, '.hotpatch-foxpath', 'current.json')
+        if os.path.isfile(fp):
+            with open(fp, 'r', encoding='utf-8') as f:
+                return int(_json.load(f).get('seq') or 0)
+    except Exception:                  # noqa: BLE001
+        return 0
+    return 0
 LOG_FILE = os.path.join(DATA_DIR, 'foxpath.log')
 BACKUP_FILE = os.path.join(DATA_DIR, 'proxy-backup.json')
 # 2026-10-26 开机态自愈：起来就盖一个"我在跑"的戳，正常退出（on_exit）撤掉。
@@ -8866,6 +8883,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 # (2026-10-09 线上事故: 小助手只看看板通不通, 结果用户手动起回旧版也被算成
                 #  "新版本已起来", 于是该重试不重试、该回滚不回滚)
                 'version': APP_VERSION,
+                'patchSeq': _patch_seq(),
                 # 自动升级开关(默认开) + 本次启动是不是"刚被升级上来的"
                 'autoupd': auto_update_on(),
                 'upgraded': upgraded_text(),
@@ -9729,7 +9747,13 @@ def main():
         _report.breadcrumb('proxy:start')
     except Exception:                  # noqa: BLE001
         pass
-    start_panel()
+    _panel = start_panel()
+    try:                               # 热更通道：探活成功才认补丁，之后定时查新补丁
+        import hotpatch_foxpath as _hp
+        _hp.set_app_version(APP_VERSION)
+        _hp.start_watchdog(_panel.server_address[1], '/api/status')
+    except Exception as _e:            # noqa: BLE001
+        log('热更通道没起来（不影响使用）: %r' % (_e,))
     tray_serve()                       # 常驻托盘(右键退出 / 左键开面板), 两种模式都挂
     fetch_official_ips()
     threading.Thread(target=health_loop, daemon=True).start()

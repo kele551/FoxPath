@@ -1,0 +1,9 @@
+{
+  "app": "foxpath",
+  "created": "2026-12-02 14:47:16",
+  "files": {
+    "github_direct.py": "49fccaef4d68743447b4f46749f828fcd7b4e1d29689cd2fbcbda4785f73fcba"
+  },
+  "min_launcher": "1.3.0",
+  "seq": 1
+}
