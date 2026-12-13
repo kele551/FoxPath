@@ -77,6 +77,33 @@ def _write_json(p: Path, obj: dict) -> None:
     os.replace(tmp, p)
 
 
+def _beacon(event: str, severity: str = 'warning') -> None:
+    """补丁出问题时往共享错误库报一条（同一条 24 小时内最多一次）。
+
+    2026-12-13：有客户机的「补丁已发、装不上」完全看不见——日志在本机、
+    用户不会发过来。这里只补一个回执，用来分清是网络不通、验签不过，
+    还是程序目录没写权限。
+    """
+    try:
+        sd = _state_dir()
+        sd.mkdir(parents=True, exist_ok=True)
+        tag = hashlib.sha1(event.encode('utf-8')).hexdigest()[:10]
+        mark = sd / ('beacon-' + tag + '.json')
+        now = time.time()
+        if now - float(_read_json(mark).get('ts') or 0) < 86400:
+            return
+        _write_json(mark, {'ts': now, 'event': event})
+        sys.path.insert(0, str(_app_dir()))
+        import 错误上报 as _r          # noqa: WPS433
+        base = str(_app_dir())
+        _r.report(event, base=base, cache_dir=base,
+                  version=_app_version(), build_id=_app_version(),
+                  provider=APP_NAME, kind='error', severity=severity)
+        _log('已上报：' + event)
+    except Exception:
+        pass
+
+
 def _sha256(p: Path) -> str:
     h = hashlib.sha256()
     with p.open("rb") as f:
@@ -156,6 +183,7 @@ def _rollback_pending(reason: str) -> bool:
         (sd / "pending.json").unlink()
     except Exception:
         pass
+    _beacon(f"补丁回滚({str(reason)[:20]})", severity='error')
     return True
 
 
@@ -235,6 +263,7 @@ def _verify(manifest_raw: bytes, sig_hex: str) -> bool:
 def check_once() -> str:
     from_version = installed_seq()
     last = "没有可用的补丁源"
+    saw_new = False                  # 远端确实有比本机新的补丁（用来区分「没新版」和「装不上」）
     for base in _bases():
         try:
             mraw = _http_get(f"{base}/patch.json", 256 * 1024)
@@ -250,6 +279,7 @@ def check_once() -> str:
             seq = int(man.get("seq") or 0)
             if seq <= from_version:
                 return f"已是最新（seq={from_version}）"
+            saw_new = True
             need = str(man.get("min_launcher") or "")
             ver = _app_version()          # 2026-12-02: 必须在调用时取，模块级常量那时还是 0
             if need and _vtuple(ver) < _vtuple(need):
@@ -274,6 +304,7 @@ def check_once() -> str:
                 got = _sha256(stage / rel)
                 if got.lower() != str(want).lower():
                     _log(f"补丁 seq={seq} 的 {rel} 校验和不符，整包丢弃")
+                    _beacon("补丁装不上(校验和不符)")
                     return "补丁校验和不符"
             backup = sd / "backup" / str(from_version)
             for rel in files:
@@ -306,7 +337,11 @@ def check_once() -> str:
                 last = "暂无补丁（清单还没发）"
                 continue
             last = f"{base} 不可用：{e}"
+            if saw_new:                      # 有新补丁却装不上，留一条回执
+                _beacon(f"补丁装不上({type(e).__name__})")
             continue
+    if saw_new and last not in ("暂无补丁（清单还没发）",):
+        _beacon("补丁装不上(各源都不可用)")
     return last
 
 
