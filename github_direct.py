@@ -2772,16 +2772,30 @@ def is_github_related_host(host):
 # ------------------------------------------------------------------- 注册表
 
 def reg_set(path, name, value, vtype=None):
+    """写 HKCU 注册表，**绝不往外抛异常**：被拒就返回 False 并记账。
+
+    【2026-12-18 修·v1.2.8 云端 fatal】原来是裸写。用户机上
+    `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings` 被
+    火绒「系统加固」或组策略锁住时，这里抛 WinError 5，一路冒到 `__main__`，
+    整个程序在启动阶段直接崩掉 —— 事实只是"系统代理没接管成功"，不该让程序死。
+    现在：写失败 = 返回 False + 一行日志，由调用方决定怎么降级。
+    """
     import winreg
-    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_WRITE) as k:
-        if value is None:
-            try:
-                winreg.DeleteValue(k, name)
-            except FileNotFoundError:
-                pass
-        else:
-            import winreg as w
-            winreg.SetValueEx(k, name, 0, vtype or w.REG_SZ, value)
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_WRITE) as k:
+            if value is None:
+                try:
+                    winreg.DeleteValue(k, name)
+                except FileNotFoundError:
+                    pass
+            else:
+                import winreg as w
+                winreg.SetValueEx(k, name, 0, vtype or w.REG_SZ, value)
+        return True
+    except (PermissionError, OSError) as e:
+        log('!! 注册表写入被拒: HKCU\\%s\\%s = %r (%s: %s) —— 多半是安全软件/组策略锁了注册表'
+            % (path, name, value, type(e).__name__, e))
+        return False
 
 
 def reg_get(path, name):
@@ -4864,7 +4878,15 @@ def _enable_proxy_registry():
                 '其它网站会直连而不是走原代理; 停用时会自动还原'
                 % saved.get('ProxyServer'))
         pac_url = _pac_url()
-        reg_set(REG_INTERNET, 'AutoConfigURL', pac_url)
+        # 【2026-12-18 修】这一步写不进去就直接收手：注册表一个字节都没动，
+        # 系统代理还是用户原样，明确告诉用户"没生效"比崩掉或假装成功都强。
+        if not reg_set(REG_INTERNET, 'AutoConfigURL', pac_url):
+            msg = ('写系统代理被系统拒绝（权限不足或安全软件拦截），加速没有生效 —— '
+                   '系统代理保持原样、没有改动。把狐径加入安全软件白名单，'
+                   '或右键「以管理员身份运行」再试。')
+            log('!! ' + msg)
+            alert_once('enable-denied', '狐径: 启用加速失败', msg)
+            return False, msg
         # 审查 M-4: 写完必须**回读一眼**。注册表被组策略/安全软件锁住时,
         # 写操作可能悄悄不生效(或写进去又被改回), 而用户看到的是"已启用"、
         # 实际一点用都没有 —— 这种沉默失败最坑人。
@@ -4879,7 +4901,15 @@ def _enable_proxy_registry():
         # 只写了 AutoConfigURL 没开总闸, 导致"启用了加速"浏览器/系统却仍不读 PAC
         # —— 表现就是打开加速后 github 依然打不开。这里补开总闸; disable_proxy /
         # 退出时会在下面按备份把 ProxyEnable 还原回原值, 不会残留。
-        reg_set(REG_INTERNET, 'ProxyEnable', 1, 4)
+        if not reg_set(REG_INTERNET, 'ProxyEnable', 1, 4):
+            # PAC 写进去了、但总闸没打开 —— WinINET 不读 PAC，等于没生效，
+            # 而注册表已经被我们改了一半。按刚存的备份把 PAC 写回去，恢复原状。
+            reg_set(REG_INTERNET, 'AutoConfigURL', saved.get('AutoConfigURL') or None)
+            msg = ('系统代理总闸(ProxyEnable)写入被拒，加速没有生效 —— '
+                   '已把系统代理还原成原样。把狐径加入安全软件白名单后重试。')
+            log('!! ' + msg)
+            alert_once('enable-denied2', '狐径: 启用加速失败', msg)
+            return False, msg
         notify_proxy_change()
         log('加速已开启 (原设置已备份到 %s)' % BACKUP_FILE)
         return True, '加速已开启, 原系统代理设置已备份'
@@ -5666,7 +5696,19 @@ def _take_run_mark():
 
 
 def startup_proxy(keep_off):
-    """本次启动对系统代理该做什么 —— 静默/常规两种模式共用一份口径（以前是两段复制粘贴）。"""
+    """本次启动对系统代理该做什么 —— 静默/常规两种模式共用一份口径（以前是两段复制粘贴）。
+
+    【2026-12-18 加·整段兜底】这里是启动必经之路，任何异常都不能让进程起不来：
+    系统代理接管失败只是"加速没生效"，面板/日志/退出还原都还得照常工作。
+    """
+    try:
+        _startup_proxy_inner(keep_off)
+    except Exception as e:
+        log('!! 启动接管系统代理失败(不影响程序运行, 加速未生效): %s: %s'
+            % (type(e).__name__, e))
+
+
+def _startup_proxy_inner(keep_off):
     if keep_off:
         log('按升级前的状态: 没有开启加速')
         return
@@ -5684,10 +5726,13 @@ def startup_proxy(keep_off):
     # 老代码就不会再动 ProxyEnable —— 表现同样是"加速看着开着，实际一点没生效"。
     cur = reg_get(REG_INTERNET, 'ProxyEnable')
     if str(cur) != '1':
-        reg_set(REG_INTERNET, 'ProxyEnable', 1, 4)
-        notify_proxy_change()
-        log('已补开系统代理总闸 ProxyEnable=1（原来是 %s：PAC 指向本程序但总闸是关的，'
-            '多半被安全软件或组策略改回去了）' % ('(未设置)' if cur is None else cur))
+        if reg_set(REG_INTERNET, 'ProxyEnable', 1, 4):
+            notify_proxy_change()
+            log('已补开系统代理总闸 ProxyEnable=1（原来是 %s：PAC 指向本程序但总闸是关的，'
+                '多半被安全软件或组策略改回去了）' % ('(未设置)' if cur is None else cur))
+        else:
+            log('!! 补开系统代理总闸被拒(ProxyEnable) —— PAC 指着本程序但系统不读它, '
+                '加速实际没生效；把狐径加入安全软件白名单后重试')
     if _load_backup() is None:
         log('注意: 系统代理已指向本程序, 但没有还原备份 —— 退出时会直接清除该 PAC')
 
@@ -5702,12 +5747,12 @@ def _exe_cmd(silent=True):
 
 
 def set_autostart(on):
-    if on:
-        reg_set(REG_RUN, 'GitHubDirectFix', _exe_cmd(True))
-        log('已设为开机自启')
-    else:
-        reg_set(REG_RUN, 'GitHubDirectFix', None)
-        log('已取消开机自启')
+    ok = reg_set(REG_RUN, 'GitHubDirectFix', _exe_cmd(True) if on else None)
+    if not ok:
+        log('!! %s开机自启失败(注册表被拒) —— 多半是安全软件/组策略锁了 Run 键'
+            % ('设置' if on else '取消'))
+        return False
+    log('已设为开机自启' if on else '已取消开机自启')
     return on
 
 
