@@ -278,7 +278,11 @@ def check_once() -> str:
                 continue
             seq = int(man.get("seq") or 0)
             if seq <= from_version:
-                return f"已是最新（seq={from_version}）"
+                # 【2026-12-18 修】这里原来是直接 return「已是最新」—— 而 raw 有
+                # 2–5 分钟缓存，刚发出去的补丁在第一条源上还是旧 seq，于是新补丁
+                # 要等缓存过期才会被看到。改成继续试下一个源，谁有更新的就用谁。
+                last = f"已是最新（seq={from_version}）"
+                continue
             saw_new = True
             need = str(man.get("min_launcher") or "")
             ver = _app_version()          # 2026-12-02: 必须在调用时取，模块级常量那时还是 0
@@ -337,6 +341,10 @@ def check_once() -> str:
                 last = "暂无补丁（清单还没发）"
                 continue
             last = f"{base} 不可用：{e}"
+            # 【2026-12-18 加】失败必须落到日志里：原来只发一条云端回执，
+            # 本地一片空白，事后根本没法查「是网络还是内容」。实测国内裸连
+            # raw.githubusercontent 会被 RST(ConnectionResetError)。
+            _log(f"补丁源不可用（{base}）: {type(e).__name__}: {e}")
             if saw_new:                      # 有新补丁却装不上，留一条回执
                 _beacon(f"补丁装不上({type(e).__name__})")
             continue

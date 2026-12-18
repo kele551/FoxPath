@@ -9347,6 +9347,24 @@ def _patrol_loop():
         time.sleep(_PATROL_INTERVAL)
 
 
+def _health_loop_guard():
+    """体检线程的外层兜底。
+
+    【2026-12-18】退出期噪声：窗口一关，解释器开始拆线程池，此时体检线程若正好
+    走到 refresh() 里的 executor.map，会抛
+      RuntimeError: cannot schedule new futures after interpreter shutdown
+    这是正常收尾，不是故障，不该当线程未捕获异常报上云（云端 12-03 那条
+    a145f86bec68a88d 就是它）。判据收得尽量窄：只有带 shutdown 字样的 RuntimeError
+    才静默收工，其他异常照旧外抛，让上报看到。
+    """
+    try:
+        health_loop()
+    except RuntimeError as e:
+        if 'shutdown' in str(e).lower():
+            return
+        raise
+
+
 def health_loop():
     while True:
         # 官方 IP 表每 6 小时同步一次; 可用数量少于 3 个也顺手同步一次,
@@ -9677,6 +9695,16 @@ def tray_serve():
 
 def on_exit():
     """程序退出时, 如果我们正在管理系统代理, 把它还原成之前的样子。"""
+    # 【2026-12-18 加·补丁自证】能走到正常退出, 就说明这份补丁没把程序搞死。
+    # 原来只有 watchdog 在启动后 40 秒内探活成功才算自证, 于是「开一下、看没事、
+    # 关掉」这种用法一直不被承认, 两次之后就被判"补丁有问题"自动回滚 ——
+    # 云端 3 条「补丁回滚(连续两次启动都没自证)」就是这么来的。
+    try:
+        _hp = sys.modules.get('hotpatch_foxpath')
+        if _hp is not None:
+            _hp.mark_healthy()
+    except Exception:
+        pass
     # 2026-12-01: 先写会话结束记录（os._exit 不走 atexit，必须在这里收尾）
     try:
         _report.shutdown()
@@ -9801,7 +9829,7 @@ def main():
         log('热更通道没起来（不影响使用）: %r' % (_e,))
     tray_serve()                       # 常驻托盘(右键退出 / 左键开面板), 两种模式都挂
     fetch_official_ips()
-    threading.Thread(target=health_loop, daemon=True).start()
+    threading.Thread(target=_health_loop_guard, daemon=True).start()
     # 滚动岗哨: 每 15 秒把最可能要用的前几个 IP 重验一遍, 补上"体检周期比 IP 寿命
     # 还长"造成的新鲜度空档(详见 _PATROL_INTERVAL 处的注释)。
     threading.Thread(target=_patrol_loop, daemon=True).start()
