@@ -40,7 +40,7 @@ _BUILTIN_URL = 'https://llemyzdbfxwzpnmwviwy.supabase.co'
 _BUILTIN_KEY = 'sb_publishable_tuepS2QT3eMYlKPq1KRWvg_uBv925I2'
 _TABLE = 'errors'
 _SWITCH_TABLE = 'error_report_switch'
-_PROJECT = 'foxpath'          # 各项目复制后只改这一行
+_PROJECT = 'foxpath'     # 本副本归属：健康数据库技能
 
 # 只发这些字段（白名单）；任何其它字段一律丢弃
 _FIELDS_V1 = ('project', 'report_id', 'event', 'exc_type', 'stack_tail',
@@ -756,8 +756,35 @@ def _excepthook(exc_type, exc, tb):
         _orig_excepthook(exc_type, exc, tb)
 
 
+_CONN_ERRNOS = frozenset((32, 33, 104, 10053, 10054, 10058, 10061))
+
+
+def _is_conn_noise(exc) -> bool:
+    """连接被对端断掉属于常态，不是缺陷。
+
+    2026-12-18：云端一条 fatal「线程未捕获异常」OSError，栈落在
+    http.server 的 handle_one_request / socketserver 的 finish_request ——
+    浏览器取消请求、用户关掉页面、代理重置连接都会走到这里。
+    这类异常不可复现、没有修复价值，报上来只会淹没真故障。
+    """
+    if isinstance(exc, ConnectionError):      # ConnectionReset/Aborted/BrokenPipe
+        return True
+    if isinstance(exc, OSError):
+        for v in (getattr(exc, 'errno', None), getattr(exc, 'winerror', None)):
+            try:
+                if v is not None and int(v) in _CONN_ERRNOS:
+                    return True
+            except Exception:
+                pass
+    return False
+
+
 def _thread_hook(args):
     global _crashed, _last_exc_desc
+    if _is_conn_noise(getattr(args, 'exc_value', None)):
+        if _orig_thread_hook:                  # 原处理器照跑（控制台仍有 traceback）
+            _orig_thread_hook(args)
+        return
     _crashed = True
     try:
         _last_exc_desc = 'thread %s: %s: %s' % (

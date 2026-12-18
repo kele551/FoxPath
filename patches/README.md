@@ -23,3 +23,9 @@ python F:\AgentWorkspace\projects\热点新闻\tools\热更原型.py pack ^
 - 根因：`_bases()` 只有 raw → Pages → jsDelivr 三条，**没有前缀代理**。清单是几百字节能过，补丁包 100KB+ 在国内裸连 raw 容易 Timeout/RST。直播源那边早已配 gh-proxy/ghfast，狐径一直缺。
 - 改动：`PROXY_BASES=(https://gh-proxy.com/<RAW>, https://ghfast.top/<RAW>)`，源顺序改为 raw → gh-proxy → ghfast → Pages → jsDelivr；zip 下载超时 30s→45s，同一源失败后 1 秒重试一次再换源。
 - 实测：`测狐径补丁源.py` 九项全 PASS（源顺序、代理 URL 结构、zip 首失败重试即成、两次都失败不炸且说明带原因、全断时 5 源×2 次）。
+
+**seq=8（2026-12-18）· 连接类断线不再当 fatal 上报**
+- 现象：云端一条 fatal「线程未捕获异常」OSError，栈落在 `http.server` 的 `handle_one_request` / `socketserver` 的 `finish_request`，版本 1.3.0。
+- 根因：浏览器取消请求、用户关页面、代理重置连接都会让本地服务的线程抛 ConnectionReset/Aborted/BrokenPipe，内核 `_thread_hook` 一律记 fatal —— 不可复现、没有修复价值，却把真崩溃挤下去。
+- 改动：内核新增 `_is_conn_noise()`（`ConnectionError` 全判噪声；`OSError` 的 errno/winerror 命中 32/33/104/10053/10054/10058/10061 也算），命中就不置 `_crashed`、不上报，原处理器照跑、控制台照打 traceback。主线程 `_excepthook` 不动（主线程被断线打崩就是真挂了）。
+- 实测：`测连接噪声.py` 七项全 PASS（四种连接异常不上报；ValueError、FileNotFoundError 照报 fatal）。
