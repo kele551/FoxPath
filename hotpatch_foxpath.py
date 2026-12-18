@@ -34,6 +34,10 @@ PUBKEY_HEX = "a29ea38e6313de486303f6ce0703adc5c7f28fbda9d444523c40d33982ec6082"
 RAW_BASE = "https://raw.githubusercontent.com/kele551/FoxPath/main/patches"
 PAGES_BASE = "https://kele551.github.io/FoxPath/patches"
 JSD_BASE = "https://cdn.jsdelivr.net/gh/kele551/FoxPath@main/patches"
+# 2026-12-18 加：前缀代理必须跟 raw 挨着。实测国内裸连 raw 拿 100KB+ 的 zip 会
+# TimeoutError / RST（清单几十字节能读到、补丁包拉不下来，云端因此反复报
+# 「补丁装不上(TimeoutError)」）。直播源那边早就这么配了，狐径一直缺这两条。
+PROXY_BASES = ("https://gh-proxy.com/" + RAW_BASE, "https://ghfast.top/" + RAW_BASE)
 MAX_ZIP_BYTES = 20 * 1024 * 1024
 STATE = ".hotpatch-foxpath"   # 与热点新闻同装在一个目录时必须分开
 CHECK_INTERVAL_S = 6 * 3600
@@ -114,7 +118,10 @@ def _sha256(p: Path) -> str:
 
 def _bases() -> list[str]:
     env = (os.environ.get("FOXPATH_PATCH_BASE") or "").strip().rstrip("/")
-    return [env] if env else [RAW_BASE, PAGES_BASE, JSD_BASE]
+    if env:
+        return [env]
+    # raw 优先，两个前缀代理紧跟其后（raw 在国内会整段不可用），Pages 与 jsDelivr 最后兜底。
+    return [RAW_BASE, PROXY_BASES[0], PROXY_BASES[1], PAGES_BASE, JSD_BASE]
 
 
 def installed_seq() -> int:
@@ -290,7 +297,16 @@ def check_once() -> str:
                 _log(f"补丁 seq={seq} 需要外壳 {need}，本机 {ver}，先不装")
                 return "需要新外壳"
             zname = f"{APP_NAME}-patch-{seq}.zip"
-            zbytes = _http_get(f"{base}/{zname}", MAX_ZIP_BYTES, timeout=30)
+            # 2026-12-18：zip 比清单大两个数量级，慢网 30 秒不够；且同一个源偶发
+            # 抖动重试一次就过，不必等到下一轮 6 小时。两次都失败才换源。
+            try:
+                zbytes = _http_get(f"{base}/{zname}", MAX_ZIP_BYTES, timeout=45)
+            except Exception as e1:
+                time.sleep(1.0)
+                try:
+                    zbytes = _http_get(f"{base}/{zname}", MAX_ZIP_BYTES, timeout=45)
+                except Exception:
+                    raise e1
             sd = _state_dir()
             sd.mkdir(parents=True, exist_ok=True)
             stage = sd / "stage"

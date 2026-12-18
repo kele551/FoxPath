@@ -10,11 +10,16 @@ exe 里只放启动壳，主程序 github_direct.py 是"可替换文件"：改�
 
 ## 出一份补丁
 ```bat
-python F:\Harness\projects\热点新闻\tools\热更原型.py pack ^
+python F:\AgentWorkspace\projects\热点新闻\tools\热更原型.py pack ^
   --app foxpath --seq 2 ^
   --src  <改了文件的暂存目录> ^
   --files github_direct.py ^
-  --out  F:\Harness\projects\狐径\repo\patches ^
-  --min-launcher 1.3.0 --key F:\Harness\secrets\raw\foxpath-ed25519.key
+  --out  F:\AgentWorkspace\projects\狐径\repo\patches ^
+  --min-launcher 1.3.0 --key F:\AgentWorkspace\secrets\raw\foxpath-ed25519.key
 ```
 然后把三件套（patch.json / patch.sig / foxpath-patch-<seq>.zip）**原样复制**到 `docs\\patches\\`，不要重新 pack（时间戳变了签名就变）。
+**seq=7（2026-12-18）· 补丁源补前缀代理 + zip 下载重试**
+- 现象：云端 3 条 `补丁装不上(TimeoutError)` / `补丁装不上(URLError)`（12-18 14:21/14:28/14:35，两台机各一条）。清单能读到（有新补丁才报），补丁包却拉不下来。
+- 根因：`_bases()` 只有 raw → Pages → jsDelivr 三条，**没有前缀代理**。清单是几百字节能过，补丁包 100KB+ 在国内裸连 raw 容易 Timeout/RST。直播源那边早已配 gh-proxy/ghfast，狐径一直缺。
+- 改动：`PROXY_BASES=(https://gh-proxy.com/<RAW>, https://ghfast.top/<RAW>)`，源顺序改为 raw → gh-proxy → ghfast → Pages → jsDelivr；zip 下载超时 30s→45s，同一源失败后 1 秒重试一次再换源。
+- 实测：`测狐径补丁源.py` 九项全 PASS（源顺序、代理 URL 结构、zip 首失败重试即成、两次都失败不炸且说明带原因、全断时 5 源×2 次）。
