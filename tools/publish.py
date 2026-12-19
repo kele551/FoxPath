@@ -70,7 +70,7 @@ GH_REPO = '%s/%s' % (OWNER, REPO)
 # 一律按：① 环境变量 → ② 本机私有配置 ~/.foxpath-publish.json → ③ 与机器无关的默认值。
 # 私有配置文件示例（放在用户主目录，文件名前面有个点）：
 #   {"python": "C:\\\\Python313\\\\python.exe", "git_dir": "C:\\\\Program Files\\\\Git\\\\mingw64\\\\bin",
-#    "gh": "C:\\\\tools\\\\gh.exe", "ed25519_key": "F:\\\\Harness\\\\secrets\\\\raw\\\\foxpath-ed25519.key"}
+#    "gh": "C:\\\\tools\\\\gh.exe", "ed25519_key": "F:\\\\AgentWorkspace\\\\secrets\\\\raw\\\\foxpath-ed25519.key"}
 _CFG_PATH = Path.home() / '.foxpath-publish.json'
 _CFG = {}
 if _CFG_PATH.is_file():
@@ -96,7 +96,7 @@ def _find_git_dir():
     _w = shutil.which('git')
     if _w:
         return str(Path(_w).parent).replace('\\', '/')
-    for _c in (r'F:\Harness\toolchain\PortableGit\versions\1.2.0\mingw64\bin',
+    for _c in (r'F:\AgentWorkspace\toolchain\PortableGit\versions\1.2.0\mingw64\bin',
                r'C:\Program Files\Git\cmd', r'C:\Program Files (x86)\Git\cmd'):
         if Path(_c, 'git.exe').is_file():
             return _c.replace('\\', '/')
@@ -112,7 +112,7 @@ GH = os.environ.get('FOXPATH_GH') or _CFG.get('gh') or shutil.which('gh') or 'gh
 # 直连失败才带该代理再试一次（不默认兜 127.0.0.1:8787，代理没起时等于推一条死链路）。
 GIT_PROXY = os.environ.get('FOXPATH_GIT_PROXY') or _CFG.get('git_proxy') or ''
 # git 推送凭据只从本机只读凭据文件取；显式清空系统级 helper，避免残留凭据助手弹框（A 后台推 git 禁弹窗）。
-GIT_CRED = Path(r'F:\Harness\secrets\git-credentials')
+GIT_CRED = Path(r'F:\AgentWorkspace\secrets\git-credentials')
 EXE_NAME = 'FoxPath.exe'            # version.json 里写的就是这个名字
 
 # ---- Ed25519 签名私钥（升级通道加固，2026-10-16）------------------------------
