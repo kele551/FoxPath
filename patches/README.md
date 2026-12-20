@@ -29,3 +29,8 @@ python F:\AgentWorkspace\projects\热点新闻\tools\热更原型.py pack ^
 - 根因：浏览器取消请求、用户关页面、代理重置连接都会让本地服务的线程抛 ConnectionReset/Aborted/BrokenPipe，内核 `_thread_hook` 一律记 fatal —— 不可复现、没有修复价值，却把真崩溃挤下去。
 - 改动：内核新增 `_is_conn_noise()`（`ConnectionError` 全判噪声；`OSError` 的 errno/winerror 命中 32/33/104/10053/10054/10058/10061 也算），命中就不置 `_crashed`、不上报，原处理器照跑、控制台照打 traceback。主线程 `_excepthook` 不动（主线程被断线打崩就是真挂了）。
 - 实测：`测连接噪声.py` 七项全 PASS（四种连接异常不上报；ValueError、FileNotFoundError 照报 fatal）。
+
+**seq=10（2026-12-20）· 累计补丁带齐主程序与补丁器**
+- 现象/根因：seq=9 的清单与 zip 只带 `错误上报.py`，而客户端只下载最新一份补丁、不会逐级叠加；从 1.3.0 或旧 seq 直接升到最新会漏掉 seq=4~8 的主程序与补丁器修复（注册表写入被拒崩溃、补丁源前缀代理、连接断线噪声）。
+- 改动：seq=10 同时打包当前 `github_direct.py`、`hotpatch_foxpath.py`、`错误上报.py`，后续补丁也应保持累计。
+- 实测：签名自验、zip 成员 sha256、用 `FOXPATH_PATCH_BASE` 从旧文件模拟安装 seq=10 后三文件与仓库逐字节一致。
