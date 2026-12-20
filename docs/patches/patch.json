@@ -1,11 +1,11 @@
 {
   "app": "foxpath",
-  "created": "2026-12-20 09:24:43",
+  "created": "2026-12-20 09:51:17",
   "files": {
     "github_direct.py": "696e2ade090860d479c20c97f861b2d5cc5f041c0d175295c575f684287ed2c3",
-    "hotpatch_foxpath.py": "b01c165bd897f6f483f397f7844251c43057cd43dca66bad91e9a753bb26f2c0",
+    "hotpatch_foxpath.py": "f017f7baaf9e2f5a507d1beca5b7ca76e8cbeb410fcd62e62edc0386bd960494",
     "错误上报.py": "ce226fbdba4d2df9d8c3df5c44ace097e729a795ca5d89c41646bdacc55e4c4f"
   },
   "min_launcher": "1.3.0",
-  "seq": 10
+  "seq": 11
 }

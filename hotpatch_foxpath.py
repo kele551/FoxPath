@@ -271,6 +271,8 @@ def check_once() -> str:
     from_version = installed_seq()
     last = "没有可用的补丁源"
     saw_new = False                  # 远端确实有比本机新的补丁（用来区分「没新版」和「装不上」）
+    fail_types = []
+    last_error = ""
     for base in _bases():
         try:
             mraw = _http_get(f"{base}/patch.json", 256 * 1024)
@@ -357,15 +359,17 @@ def check_once() -> str:
                 last = "暂无补丁（清单还没发）"
                 continue
             last = f"{base} 不可用：{e}"
+            last_error = last
+            fail_types.append(type(e).__name__)
             # 【2026-12-18 加】失败必须落到日志里：原来只发一条云端回执，
             # 本地一片空白，事后根本没法查「是网络还是内容」。实测国内裸连
             # raw.githubusercontent 会被 RST(ConnectionResetError)。
             _log(f"补丁源不可用（{base}）: {type(e).__name__}: {e}")
-            if saw_new:                      # 有新补丁却装不上，留一条回执
-                _beacon(f"补丁装不上({type(e).__name__})")
             continue
-    if saw_new and last not in ("暂无补丁（清单还没发）",):
+    if saw_new and fail_types:
         _beacon("补丁装不上(各源都不可用)")
+        if last_error:
+            return last_error
     return last
 
 
