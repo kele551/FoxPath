@@ -17,6 +17,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'github_direct.py')
+# 全机唯一一份「统一上报入口」所在目录（上报接入.py / 错误上报.py 都在这里，不在本仓库）
+TOOLS_DIR = r'F:\AgentWorkspace\tools'
 # 2026-12-02: 入口换启动壳，主程序改为随包数据（详见 app.py 顶部说明）
 APP = os.path.join(HERE, 'app.py')
 ICO = os.path.join(HERE, 'app.ico')
@@ -131,6 +133,11 @@ def main():
         # 2026-12-01: 中文模块名 错误上报 / 运行日志，显式编进 PYZ，frozen 下 import 才成功
         '--hidden-import', '错误上报',
         '--hidden-import', '运行日志',
+        # 2026-12-21: app.py 的入口调的是 上报接入.setup(...)，这个模块在全机唯一的
+        # F:\AgentWorkspace\tools 里，不在本仓库。原来只编了 错误上报，frozen 下
+        # `import 上报接入` 直接 ImportError 被 except 吞掉 —— 包能跑，但上报一条都没有。
+        '--paths', TOOLS_DIR,
+        '--hidden-import', '上报接入',
         '--name', name,
         '--distpath', HERE,
         '--workpath', os.path.join(HERE, 'build'),
