@@ -44,5 +44,5 @@ python F:\AgentWorkspace\projects\热点新闻\tools\热更原型.py pack ^
 **seq=12（2026-12-21）· 打包后错误上报静默缺失**
 - 现象：装好的 exe 跑多久都不往云上报错，本地 data\上报\foxpath 也不生成；但包里确实能看到模块。
 - 根因两条：① 主程序 `github_direct.py` 里根本没有调用上报接入（只有入口壳 app.py 调，而壳编在 PYZ 里、热更换不到，壳里那句 `sys.path.insert(F:\AgentWorkspace\tools)` 在用户机上必然失败）；② frozen 下 `sys.path` 最前是包内 `_MEIPASS`，里面那份 `错误上报.py` 是打包时的旧副本（2026-12-03），会把补丁落在 exe 同级的新版（2026-12-19）顶掉。
-- 改动：按 seq=10 的累计口径带三件套（`上报接入.py` + `github_direct.py` + `错误上报.py` 2026-12-19 版）；`github_direct.py` 顶部（docstring 后）插 6 行「程序目录压到 sys.path 最前 → import 上报接入 → setup("foxpath")」；`上报接入.py` 在 frozen 分支里把 exe 同级目录压到 sys.path 最前，保证补丁版内核优先于包内 12-03 旧副本。
+- 改动：带 `上报接入.py` + `github_direct.py` 两个文件，**故意不动 `错误上报.py`**——该文件在多程序共用的安装目录里被不同程序改写过（本机实测 12-03 / 12-19 / 12-20 三个版本共存），三版都已支持 `provider` 参数，换掉只会互相顶掉；`github_direct.py` 顶部（docstring 后）插 6 行「程序目录压到 sys.path 最前 → import 上报接入 → setup("foxpath")」；`上报接入.py` 在 frozen 分支里把 exe 同级目录压到 sys.path 最前，保证补丁版内核优先于包内 12-03 旧副本。
 - 实测：模拟 frozen（sys.frozen/_MEIPASS/exe 路径）跑 install，`错误上报` 解析到 exe 同级那份、DATA 落在 exe\data\上报\foxpath、配置写入 `{"启用": true, "项目名": "foxpath"}`；签名、zip 成员 sha256、清单字段与客户端判定顺序全部自验通过。
