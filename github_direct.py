@@ -34,6 +34,17 @@ hosts 还要管理员权限。
     控制面板里「停用并还原」-> 把系统代理恢复成你原来的样子
 """
 
+try:
+    import sys as _sys, pathlib as _pl
+    _base = _pl.Path(__file__).resolve().parent
+    if str(_base) in _sys.path:
+        _sys.path.remove(str(_base))
+    _sys.path.insert(0, str(_base))     # 程序目录优先：补丁落在 exe 同级的模块才会被用上
+    import 上报接入 as _rp
+    _rp.setup("foxpath", base=str(_base))
+except Exception:
+    pass
+
 import atexit
 import ctypes
 import ipaddress
