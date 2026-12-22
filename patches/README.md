@@ -46,3 +46,9 @@ python F:\AgentWorkspace\projects\热点新闻\tools\热更原型.py pack ^
 - 根因两条：① 主程序 `github_direct.py` 里根本没有调用上报接入（只有入口壳 app.py 调，而壳编在 PYZ 里、热更换不到，壳里那句 `sys.path.insert(F:\AgentWorkspace\tools)` 在用户机上必然失败）；② frozen 下 `sys.path` 最前是包内 `_MEIPASS`，里面那份 `错误上报.py` 是打包时的旧副本（2026-12-03），会把补丁落在 exe 同级的新版（2026-12-19）顶掉。
 - 改动：带 `上报接入.py` + `github_direct.py` 两个文件，**故意不动 `错误上报.py`**——该文件在多程序共用的安装目录里被不同程序改写过（本机实测 12-03 / 12-19 / 12-20 三个版本共存），三版都已支持 `provider` 参数，换掉只会互相顶掉；`github_direct.py` 顶部（docstring 后）插 6 行「程序目录压到 sys.path 最前 → import 上报接入 → setup("foxpath")」；`上报接入.py` 在 frozen 分支里把 exe 同级目录压到 sys.path 最前，保证补丁版内核优先于包内 12-03 旧副本。
 - 实测：模拟 frozen（sys.frozen/_MEIPASS/exe 路径）跑 install，`错误上报` 解析到 exe 同级那份、DATA 落在 exe\data\上报\foxpath、配置写入 `{"启用": true, "项目名": "foxpath"}`；签名、zip 成员 sha256、清单字段与客户端判定顺序全部自验通过。
+
+**seq=13（2026-12-22）· 「清单能取、包取不下来」→ 补丁装不上**
+- 现象：12-18～12-21 持续 `补丁装不上(URLError / TimeoutError / RemoteDisconnected / 各源都不可用)`，共 16 条、5 个指纹，breadcrumbs 都是 `boot>proxy:start`。
+- 根因：补丁源只有 raw / GitHub Pages / jsDelivr 三条，国内三边一起不通就整包失败；更常见的是**清单（几百字节）取到了、一百多 KB 的 zip 取不下来**，而 zip 只从「刚拿到清单的那个源」下，没有第二个来源可退——回执就只剩一句 URLError。
+- 改动：①`hotpatch_foxpath.py` 的 `_bases()` 加两个前缀代理（`gh-proxy.com` / `ghfast.top`，与 LIVE直播源 同一组）；②zip 单独再轮一遍候选（当前源 → raw → 两个代理），20 秒/个，谁先下来用谁，日志写清每个源各自的错，全部失败才抛最后一条；sha 校验不变。
+- 实测：本地仓库副本跑真实 `check_once()`，从线上装到 seq=12（zip 183 KB），`current.json` 落盘、两文件 sha 与清单一致；代理直取 zip 实测 200 / 183542 字节；`py_compile` 通过。

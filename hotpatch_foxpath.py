@@ -34,10 +34,8 @@ PUBKEY_HEX = "a29ea38e6313de486303f6ce0703adc5c7f28fbda9d444523c40d33982ec6082"
 RAW_BASE = "https://raw.githubusercontent.com/kele551/FoxPath/main/patches"
 PAGES_BASE = "https://kele551.github.io/FoxPath/patches"
 JSD_BASE = "https://cdn.jsdelivr.net/gh/kele551/FoxPath@main/patches"
-# 2026-12-18 加：前缀代理必须跟 raw 挨着。实测国内裸连 raw 拿 100KB+ 的 zip 会
-# TimeoutError / RST（清单几十字节能读到、补丁包拉不下来，云端因此反复报
-# 「补丁装不上(TimeoutError)」）。直播源那边早就这么配了，狐径一直缺这两条。
-PROXY_BASES = ("https://gh-proxy.com/" + RAW_BASE, "https://ghfast.top/" + RAW_BASE)
+# 2026-12-22：与 LIVE直播源 同一组前缀代理（实测 raw 的 patch.json / .sig / zip 都能取）
+PROXY_PREFIXES = ("https://gh-proxy.com/", "https://ghfast.top/")
 MAX_ZIP_BYTES = 20 * 1024 * 1024
 STATE = ".hotpatch-foxpath"   # 与热点新闻同装在一个目录时必须分开
 CHECK_INTERVAL_S = 6 * 3600
@@ -117,11 +115,20 @@ def _sha256(p: Path) -> str:
 
 
 def _bases() -> list[str]:
+    """补丁源顺序：raw → 两个前缀代理 → Pages → jsDelivr。
+
+    2026-12-22 补：原来只有 raw / Pages / jsDelivr 三条，国内三边一起不通就是
+    「补丁装不上(URLError/TimeoutError/RemoteDisconnected)」，12-18～12-21 一直有。
+    前缀代理与 LIVE直播源 用的是同一组，实测 raw 的清单和 .sig 都能取。
+    """
     env = (os.environ.get("FOXPATH_PATCH_BASE") or "").strip().rstrip("/")
     if env:
         return [env]
-    # raw 优先，两个前缀代理紧跟其后（raw 在国内会整段不可用），Pages 与 jsDelivr 最后兜底。
-    return [RAW_BASE, PROXY_BASES[0], PROXY_BASES[1], PAGES_BASE, JSD_BASE]
+    out = [RAW_BASE]
+    for p in PROXY_PREFIXES:
+        out.append(p + RAW_BASE)
+    out += [PAGES_BASE, JSD_BASE]
+    return out
 
 
 def installed_seq() -> int:
@@ -271,8 +278,6 @@ def check_once() -> str:
     from_version = installed_seq()
     last = "没有可用的补丁源"
     saw_new = False                  # 远端确实有比本机新的补丁（用来区分「没新版」和「装不上」）
-    fail_types = []
-    last_error = ""
     for base in _bases():
         try:
             mraw = _http_get(f"{base}/patch.json", 256 * 1024)
@@ -287,11 +292,7 @@ def check_once() -> str:
                 continue
             seq = int(man.get("seq") or 0)
             if seq <= from_version:
-                # 【2026-12-18 修】这里原来是直接 return「已是最新」—— 而 raw 有
-                # 2–5 分钟缓存，刚发出去的补丁在第一条源上还是旧 seq，于是新补丁
-                # 要等缓存过期才会被看到。改成继续试下一个源，谁有更新的就用谁。
-                last = f"已是最新（seq={from_version}）"
-                continue
+                return f"已是最新（seq={from_version}）"
             saw_new = True
             need = str(man.get("min_launcher") or "")
             ver = _app_version()          # 2026-12-02: 必须在调用时取，模块级常量那时还是 0
@@ -299,16 +300,26 @@ def check_once() -> str:
                 _log(f"补丁 seq={seq} 需要外壳 {need}，本机 {ver}，先不装")
                 return "需要新外壳"
             zname = f"{APP_NAME}-patch-{seq}.zip"
-            # 2026-12-18：zip 比清单大两个数量级，慢网 30 秒不够；且同一个源偶发
-            # 抖动重试一次就过，不必等到下一轮 6 小时。两次都失败才换源。
-            try:
-                zbytes = _http_get(f"{base}/{zname}", MAX_ZIP_BYTES, timeout=45)
-            except Exception as e1:
-                time.sleep(1.0)
+            # 2026-12-22 修：清单只有几百字节，raw 常常「清单能取、一百多 KB 的包取不下来」，
+            # 于是回执只剩一句「补丁装不上(URLError/TimeoutError/RemoteDisconnected)」。
+            # 包单独再按「当前源 → raw → 前缀代理」轮一遍，谁先下来用谁（下面照样校 sha）。
+            cands = []
+            for b in [base, RAW_BASE] + [p + RAW_BASE for p in PROXY_PREFIXES]:
+                if b not in cands:
+                    cands.append(b)
+            zbytes, zerr = None, None
+            for b in cands:
                 try:
-                    zbytes = _http_get(f"{base}/{zname}", MAX_ZIP_BYTES, timeout=45)
-                except Exception:
-                    raise e1
+                    zbytes = _http_get(f"{b}/{zname}", MAX_ZIP_BYTES, timeout=20)
+                    if zbytes:
+                        if b != base:
+                            _log(f"补丁包改从镜像取到（{b}）")
+                        break
+                except Exception as e:
+                    zerr = e
+                    _log(f"补丁包取不下来（{b}）：{type(e).__name__}: {e}")
+            if not zbytes:
+                raise zerr or RuntimeError("补丁包所有来源都取不下来")
             sd = _state_dir()
             sd.mkdir(parents=True, exist_ok=True)
             stage = sd / "stage"
@@ -359,17 +370,11 @@ def check_once() -> str:
                 last = "暂无补丁（清单还没发）"
                 continue
             last = f"{base} 不可用：{e}"
-            last_error = last
-            fail_types.append(type(e).__name__)
-            # 【2026-12-18 加】失败必须落到日志里：原来只发一条云端回执，
-            # 本地一片空白，事后根本没法查「是网络还是内容」。实测国内裸连
-            # raw.githubusercontent 会被 RST(ConnectionResetError)。
-            _log(f"补丁源不可用（{base}）: {type(e).__name__}: {e}")
+            if saw_new:                      # 有新补丁却装不上，留一条回执
+                _beacon(f"补丁装不上({type(e).__name__})")
             continue
-    if saw_new and fail_types:
+    if saw_new and last not in ("暂无补丁（清单还没发）",):
         _beacon("补丁装不上(各源都不可用)")
-        if last_error:
-            return last_error
     return last
 
 
