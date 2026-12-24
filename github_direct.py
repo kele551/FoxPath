@@ -7282,8 +7282,8 @@ PANEL_HTML = """<!doctype html>
   --mono:"Cascadia Mono",Consolas,"Courier New",monospace;
   --bg:#171a20; --bg-1:#1c2027; --card:#20252d; --card-2:#262d37;
   --line:#303844; --line-2:#3e4856;
-  --txt:#e7ebf1; --txt-2:#a3aebe; --txt-3:#76818f;
-  --ok:#3ecf8e; --warn:#f0b429; --danger:#f2555a; --info:#4f8cff;
+  --txt:#e7ebf1; --txt-2:#a3aebe; --txt-3:#8b95a3;
+  --ok:#3ecf8e; --warn:#f0b429; --danger:#ff6b70; --info:#4f8cff;
   --accent:#f0883e; --accent-ink:#241103;
   --fs-title:20px; --fs-h:14px; --fs-body:13px; --fs-meta:12px; --fs-micro:11px;
   --r-card:10px; --r-btn:8px; --r-pill:999px;
@@ -7350,7 +7350,7 @@ a:hover{text-decoration:underline}
 .pill i{width:6px;height:6px;border-radius:50%;background:var(--txt-3);flex:none}
 .pill.ok i{background:var(--ok);box-shadow:0 0 0 3px rgba(62,207,142,.18)}
 .pill.warn i{background:var(--warn);box-shadow:0 0 0 3px rgba(240,180,41,.18)}
-.pill.bad i{background:var(--danger);box-shadow:0 0 0 3px rgba(242,85,90,.18)}
+.pill.bad i{background:var(--danger);box-shadow:0 0 0 3px rgba(255,107,112,.18)}
 .pill.on{color:var(--accent);border-color:rgba(240,136,62,.45);background:rgba(240,136,62,.12)}
 
 .btn{height:30px;padding:0 12px;border-radius:var(--r-btn);border:1px solid var(--line);
@@ -7362,8 +7362,8 @@ a:hover{text-decoration:underline}
 .btn.primary:hover{filter:brightness(1.07)}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--txt-2)}
 .btn.ghost:hover{color:var(--txt);background:var(--card-2)}
-.btn.danger{color:var(--danger);border-color:rgba(242,85,90,.38);background:transparent}
-.btn.danger:hover{background:rgba(242,85,90,.12)}
+.btn.danger{color:var(--danger);border-color:rgba(255,107,112,.38);background:transparent}
+.btn.danger:hover{background:rgba(255,107,112,.12)}
 .btn.sm{height:26px;padding:0 9px;font-size:var(--fs-micro)}
 .btn:disabled{opacity:.45;cursor:default}
 .icon-btn{width:30px;height:30px;border-radius:var(--r-btn);border:1px solid var(--line);

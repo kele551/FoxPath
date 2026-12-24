@@ -84,7 +84,7 @@ GitHub Issues 里带 `good first issue` / `help wanted` 标签的条目，每条
   and state how you verified it (which network, which domains, whether the system proxy was restored).
 - **Backlog**: [TASKS.md](TASKS.md) and issues labelled `good first issue`.
 
-<!-- UI:TOKENS:START sha256=bfa2f0148275fe59 page=6a0c6182329a -->
+<!-- UI:TOKENS:START sha256=5512b1a50a967c73 page=fb257b36f68e -->
 ## 设计令牌索引（`tools/ui_index.py` 生成，别手改）
 
 - 出处：`github_direct.py` 里的 `:root`（暗色档）与 `[data-theme="light"]`（亮色档），**只改这里**
@@ -100,7 +100,7 @@ GitHub Issues 里带 `good first issue` / `help wanted` 标签的条目，每条
 | `--accent-ink` | `#241103` | `#fff` |
 | `--bg-1` | `#1c2027` | `#e9edf4` |
 | `--card-2` | `#262d37` | `#f7f9fc` |
-| `--danger` | `#f2555a` | `#d13438` |
+| `--danger` | `#ff6b70` | `#d13438` |
 | `--font` | `"Manrope","Geist","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif` | - |
 | `--fs-body` | `13px` | - |
 | `--fs-h` | `14px` | - |
@@ -119,6 +119,6 @@ GitHub Issues 里带 `good first issue` / `help wanted` 标签的条目，每条
 | `--shadow-2` | `0 14px 40px rgba(0,0,0,.45)` | `0 18px 40px rgba(20,34,60,.14)` |
 | `--txt` | `#e7ebf1` | `#17202b` |
 | `--txt-2` | `#a3aebe` | `#5b6675` |
-| `--txt-3` | `#76818f` | `#8a96a5` |
+| `--txt-3` | `#8b95a3` | `#8a96a5` |
 | `--warn` | `#f0b429` | `#a86f00` |
 <!-- UI:TOKENS:END -->
