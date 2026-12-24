@@ -83,3 +83,42 @@ GitHub Issues 里带 `good first issue` / `help wanted` 标签的条目，每条
 - **Commits**: one change per commit, Chinese conventional prefixes (`fix:` / `feat:` / `docs:` / `chore:`),
   and state how you verified it (which network, which domains, whether the system proxy was restored).
 - **Backlog**: [TASKS.md](TASKS.md) and issues labelled `good first issue`.
+
+<!-- UI:TOKENS:START sha256=bfa2f0148275fe59 page=6a0c6182329a -->
+## 设计令牌索引（`tools/ui_index.py` 生成，别手改）
+
+- 出处：`github_direct.py` 里的 `:root`（暗色档）与 `[data-theme="light"]`（亮色档），**只改这里**
+- 镜像（代码里取色用的副本）必须逐字跟随页面。改完跑 `init` 刷本块，再跑 `check` 过闸
+- **别在页面或代码里写死色号**：要新色就加令牌，要改色就改令牌
+- 自检：`python tools\ui_index.py check`（块过期 / 跨副本漂移都会报出来并退 1）
+
+| 令牌 | github_direct.py·暗 | github_direct.py·亮 |
+|---|---|---|
+| `--bg` | `#171a20` | `#f3f5f9` |
+| `--card` | `#20252d` | `#ffffff` |
+| `--accent` | `#f0883e` | `#c2620f` |
+| `--accent-ink` | `#241103` | `#fff` |
+| `--bg-1` | `#1c2027` | `#e9edf4` |
+| `--card-2` | `#262d37` | `#f7f9fc` |
+| `--danger` | `#f2555a` | `#d13438` |
+| `--font` | `"Manrope","Geist","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif` | - |
+| `--fs-body` | `13px` | - |
+| `--fs-h` | `14px` | - |
+| `--fs-meta` | `12px` | - |
+| `--fs-micro` | `11px` | - |
+| `--fs-title` | `20px` | - |
+| `--info` | `#4f8cff` | `#1a5fd0` |
+| `--line` | `#303844` | `#e2e7ef` |
+| `--line-2` | `#3e4856` | `#d3dae5` |
+| `--mono` | `"Cascadia Mono",Consolas,"Courier New",monospace` | - |
+| `--ok` | `#3ecf8e` | `#12a150` |
+| `--r-btn` | `8px` | - |
+| `--r-card` | `10px` | - |
+| `--r-pill` | `999px` | - |
+| `--shadow-1` | `0 1px 0 rgba(0,0,0,.18)` | `0 1px 0 rgba(16,30,54,.04)` |
+| `--shadow-2` | `0 14px 40px rgba(0,0,0,.45)` | `0 18px 40px rgba(20,34,60,.14)` |
+| `--txt` | `#e7ebf1` | `#17202b` |
+| `--txt-2` | `#a3aebe` | `#5b6675` |
+| `--txt-3` | `#76818f` | `#8a96a5` |
+| `--warn` | `#f0b429` | `#a86f00` |
+<!-- UI:TOKENS:END -->
