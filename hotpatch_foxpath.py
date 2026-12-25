@@ -201,18 +201,52 @@ def _rollback_pending(reason: str) -> bool:
     return True
 
 
+def _another_instance_running() -> bool:
+    """另一个狐径实例是否已经在跑（与 single_instance() 用同一个 Local 命名互斥体）。
+
+    2026-12-25：boot() 原来**每起一个进程**就把 pending.attempts +1，包括「双击第二次」
+    那次 —— 它随后会在 single_instance() 那里安静 return，从来没有机会自证。
+    用户连点两次、或升级交接 / 助手重启再拉起一次，一份好好的补丁就被判
+    「连续两次启动都没自证」而回滚（云端 12-22～12-24 有 6 条）。
+    """
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenMutexW.restype = ctypes.c_void_p
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        SYNCHRONIZE = 0x00100000
+        h = k32.OpenMutexW(SYNCHRONIZE, False, "Local\\FoxPath_SingleInstance")
+        if h:
+            k32.CloseHandle(h)
+            return True
+        return False
+    except Exception:
+        return False
+
+
 def boot() -> None:
-    """在 import server 之前调用：补丁第一次启动先放行，第二次还没自证才回滚。"""
+    """在 import server 之前调用：补丁第一次启动先放行，第二次还没自证才回滚。
+
+    2026-12-25 两处收紧：
+      ① 「第二个实例」这种注定没机会自证的启动不再计入 attempts（见 _another_instance_running）；
+      ② 阈值从 1 放到 2 —— 要连续**三次**主实例启动都没自证才回滚，宁可多试一轮，
+         也别把一份能用的补丁反复装、反复回滚（那才是用户看到的「补丁老是装不上」）。
+    """
     try:
         sd = _state_dir()
         pend = _read_json(sd / "pending.json")
-        if pend:
-            if int(pend.get("attempts") or 0) >= 1:
-                _rollback_pending("连续两次启动都没自证")
+        if pend and _another_instance_running():
+            # 本次是第二个实例：它会立刻退出，不能拿它当「补丁没自证」的证据。
+            _log(f"补丁 seq={pend.get('seq')} 待自证；本次是第二个实例，不计入自证次数")
+        elif pend:
+            if int(pend.get("attempts") or 0) >= 2:
+                _rollback_pending("连续三次启动都没自证")
             else:
-                pend["attempts"] = 1
+                pend["attempts"] = int(pend.get("attempts") or 0) + 1
                 _write_json(sd / "pending.json", pend)
-                _log(f"补丁 seq={pend.get('seq')} 首次启动，等自证结果")
+                _log(f"补丁 seq={pend.get('seq')} 第 {pend['attempts']} 次启动，等自证结果")
         s = installed_seq()
         if s:
             _log(f"启动：当前补丁 seq={s}")
@@ -233,9 +267,32 @@ def mark_healthy() -> None:
 
 # ── 拉取 / 校验 / 落盘 ─────────────────────────────────────────────────
 def _http_get(url: str, limit: int, timeout: float = 12.0) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "hotnews-patcher"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read(limit + 1)
+    """2026-12-25：给每次请求加一层**墙钟硬截止**。
+
+    原来只有 urlopen(timeout=)，它管不住 DNS 解析、TCP 建连和被代理挂住的那一段 ——
+    云端「补丁装不上(URLError/TimeoutError)」就是 5 个源 × 12 秒、包再 × 4 个源 × 20 秒
+    一路叠上去，一轮检查能挂几分钟，用户看到的就是「补丁永远装不上」。
+    现在请求跑在后台线程里，主线程最多等 timeout+2 秒就判超时，转下一个源。
+    """
+    box: dict = {}
+
+    def _work() -> None:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "hotnews-patcher"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                box["data"] = r.read(limit + 1)
+        except Exception as e:  # noqa: BLE001
+            box["err"] = e
+
+    th = threading.Thread(target=_work, daemon=True, name="hotpatch-http")
+    th.start()
+    th.join(max(1.5, float(timeout) + 2.0))
+    if th.is_alive():
+        raise TimeoutError(f"读取超时（硬截止 {int(max(1.5, float(timeout) + 2.0))} 秒）")
+    err = box.get("err")
+    if err is not None:
+        raise err
+    data = box.get("data") or b""
     if len(data) > limit:
         raise ValueError(f"超过大小上限 {limit}")
     return data
@@ -278,10 +335,20 @@ def check_once() -> str:
     from_version = installed_seq()
     last = "没有可用的补丁源"
     saw_new = False                  # 远端确实有比本机新的补丁（用来区分「没新版」和「装不上」）
+    # 2026-12-25：整轮检查给 45 秒墙钟预算。五个源、每个源两小一大三次请求，
+    # 单次都有硬截止以后，最坏情况也得有个总闸，免得检查线程被网络拖到下一轮。
+    t_all = time.time() + 45.0
+
+    def _left() -> float:
+        return max(0.0, t_all - time.time())
+
     for base in _bases():
+        if _left() <= 3.0:
+            last = "本轮检查预算用完（网络太慢）"
+            break
         try:
-            mraw = _http_get(f"{base}/patch.json", 256 * 1024)
-            sig = _http_get(f"{base}/patch.sig", 4 * 1024).decode("ascii", "ignore")
+            mraw = _http_get(f"{base}/patch.json", 256 * 1024, timeout=min(6.0, _left()))
+            sig = _http_get(f"{base}/patch.sig", 4 * 1024, timeout=min(6.0, _left())).decode("ascii", "ignore")
             if not _verify(mraw, sig):
                 _log(f"补丁清单验签未通过，已丢弃（{base}）")
                 last = "清单验签未通过"
@@ -309,8 +376,10 @@ def check_once() -> str:
                     cands.append(b)
             zbytes, zerr = None, None
             for b in cands:
+                if _left() <= 3.0:
+                    break
                 try:
-                    zbytes = _http_get(f"{b}/{zname}", MAX_ZIP_BYTES, timeout=20)
+                    zbytes = _http_get(f"{b}/{zname}", MAX_ZIP_BYTES, timeout=min(15.0, _left()))
                     if zbytes:
                         if b != base:
                             _log(f"补丁包改从镜像取到（{b}）")
