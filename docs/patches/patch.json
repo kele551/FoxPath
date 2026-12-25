@@ -1,9 +1,9 @@
 {
   "app": "foxpath",
-  "created": "2026-12-25 09:16:33",
+  "created": "2026-12-25 09:30:07",
   "files": {
-    "hotpatch_foxpath.py": "b4b59e65e2e743e5b3ed2fef357c8fad8313ed5361bc08c4f00defdca755223a"
+    "hotpatch_foxpath.py": "c645b11f15e05673d26f63a16c84a487606e25900b9c976f3d426db37cffd16b"
   },
   "min_launcher": "1.3.0",
-  "seq": 14
+  "seq": 15
 }

@@ -197,17 +197,25 @@ def _rollback_pending(reason: str) -> bool:
         (sd / "pending.json").unlink()
     except Exception:
         pass
+    # 2026-12-25：记下被回滚的 seq，check_once 不再把它装回来。
+    # 原来回滚后 installed_seq 归 0，下一轮检查又把同一个 seq 下载安装一遍，
+    # 「装 -> 双击 -> 回滚 -> 再装」可以无限循环（本机 12-21 日志就是两轮）。
+    try:
+        _write_json(sd / "blocked.json", {"seq": seq, "reason": str(reason)[:60],
+                                         "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+    except Exception:
+        pass
     _beacon(f"补丁回滚({str(reason)[:20]})", severity='error')
     return True
 
 
-def _another_instance_running() -> bool:
-    """另一个狐径实例是否已经在跑（与 single_instance() 用同一个 Local 命名互斥体）。
+def _app_instance_running() -> bool:
+    """是不是已经有一个狐径在跑（程序主逻辑自己的 `Local\\FoxPath_SingleInstance` 互斥体）。
 
     2026-12-25：boot() 原来**每起一个进程**就把 pending.attempts +1，包括「双击第二次」
     那次 —— 它随后会在 single_instance() 那里安静 return，从来没有机会自证。
     用户连点两次、或升级交接 / 助手重启再拉起一次，一份好好的补丁就被判
-    「连续两次启动都没自证」而回滚（云端 12-22～12-24 有 6 条）。
+    「连续两次启动都没自证」而回滚（云端 12-18～12-24 有 10 条，全在一个指纹上）。
     """
     if os.name != "nt":
         return False
@@ -226,18 +234,52 @@ def _another_instance_running() -> bool:
         return False
 
 
+_BOOT_MUTEX = None      # 本进程占住的「启动标记」，进程活着就一直拿着
+_BOOT_IS_PRIMARY = None  # 本进程是不是「第一个起来的那个」
+
+
+def _hold_boot_mutex() -> bool:
+    """占住 `Local\\FoxPath_HotpatchBoot`；已经有人占着返回 False（= 本次是并发起来的第二个进程）。
+
+    这一层专门治双击：双击是两个进程**同时**在 boot()，那时主逻辑的
+    single_instance() 互斥体还没创建（它要等 main() 走到那里），只靠它看不见彼此。
+    """
+    global _BOOT_MUTEX
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        h = k32.CreateMutexW(None, False, "Local\\FoxPath_HotpatchBoot")
+        if ctypes.get_last_error() == 183:      # ERROR_ALREADY_EXISTS
+            return False
+        _BOOT_MUTEX = h
+        return True
+    except Exception:
+        return True
+
+
 def boot() -> None:
     """在 import server 之前调用：补丁第一次启动先放行，第二次还没自证才回滚。
 
-    2026-12-25 两处收紧：
-      ① 「第二个实例」这种注定没机会自证的启动不再计入 attempts（见 _another_instance_running）；
+    2026-12-25 三处收紧：
+      ① 「第二个实例 / 并发起来的第二个进程」这种注定没机会自证的启动不再计入 attempts
+         （见 _app_instance_running / _hold_boot_mutex）；
       ② 阈值从 1 放到 2 —— 要连续**三次**主实例启动都没自证才回滚，宁可多试一轮，
-         也别把一份能用的补丁反复装、反复回滚（那才是用户看到的「补丁老是装不上」）。
+         也别把一份能用的补丁反复装、反复回滚（那才是用户看到的「补丁老是装不上」）；
+      ③ 回滚过的 seq 记进 blocked.json，check_once 不再把它装回来 —— 原来回滚后
+         installed_seq 归 0，下一轮检查又把同一个 seq 装一遍，装-回滚-再装能一直循环。
     """
+    global _BOOT_IS_PRIMARY
     try:
+        if _BOOT_IS_PRIMARY is None:
+            # 先看「是不是已经有一个在跑」，再抢启动标记（顺序不能反：抢到的标记会把自己也认成别人）。
+            _BOOT_IS_PRIMARY = (not _app_instance_running()) and _hold_boot_mutex()
+        primary = _BOOT_IS_PRIMARY
         sd = _state_dir()
         pend = _read_json(sd / "pending.json")
-        if pend and _another_instance_running():
+        if pend and not primary:
             # 本次是第二个实例：它会立刻退出，不能拿它当「补丁没自证」的证据。
             _log(f"补丁 seq={pend.get('seq')} 待自证；本次是第二个实例，不计入自证次数")
         elif pend:
@@ -360,6 +402,10 @@ def check_once() -> str:
             seq = int(man.get("seq") or 0)
             if seq <= from_version:
                 return f"已是最新（seq={from_version}）"
+            # 2026-12-25：被回滚过的 seq 不再装回来（否则「装-回滚-再装」会一直循环）。
+            bl = int(_read_json(_state_dir() / "blocked.json").get("seq") or 0)
+            if seq <= bl:
+                return f"seq={seq} 上次被回滚过，等更新的补丁再装（已挡到 seq={bl}）"
             saw_new = True
             need = str(man.get("min_launcher") or "")
             ver = _app_version()          # 2026-12-02: 必须在调用时取，模块级常量那时还是 0
