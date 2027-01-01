@@ -1,4 +1,4 @@
-# 狐径 FoxPath
+<h1 align="center">狐径 FoxPath</h1>
 
 <p align="center">
 <img alt="狐径 FoxPath" src="assets/icon.png" width="96">
