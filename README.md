@@ -1,6 +1,10 @@
 # 狐径 FoxPath
 
 <p align="center">
+<img alt="狐径 FoxPath" src="assets/icon.png" width="96">
+</p>
+
+<p align="center">
 <a href="https://github.com/kele551/FoxPath/releases" title="点击去下载（GitHub 发行版 · 实时）"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fkele551-badge.kele551.workers.dev%2F%3Frepo%3DFoxPath%26kind%3Ddownloads&style=flat-square" height="30"></a>
 <a href="https://github.com/kele551/FoxPath" title="浏览量 · GitHub 访问计数 · 实时"><img alt="浏览量" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fkele551-badge.kele551.workers.dev%2F%3Frepo%3DFoxPath%26kind%3Dviews&style=flat-square" height="30"></a>
 <img alt="License" src="https://img.shields.io/badge/license-%E4%BF%9D%E7%95%99%E6%89%80%E6%9C%89%E6%9D%83%E5%88%A9-red?style=flat-square">
@@ -26,7 +30,6 @@
 <img alt="Contributors" src="https://img.shields.io/github/contributors/kele551/FoxPath?style=flat-square&label=contributors">
 <a href="https://github.com/kele551/FoxPath/issues"><img alt="Issues" src="https://img.shields.io/github/issues/kele551/FoxPath?style=flat-square&label=issues"></a>
 <img alt="Resolved" src="https://img.shields.io/github/issues-closed/kele551/FoxPath?style=flat-square&label=resolved">
-<img alt="Code Size" src="https://img.shields.io/github/languages/code-size/kele551/FoxPath?style=flat-square&label=code%20size">
 </p>
 
 ## 公告（2027-01-01）
@@ -53,6 +56,16 @@
 - 不改 hosts、不改系统 DNS、不需要管理员权限。
 - 只处理 GitHub 相关域名，不是通用代理，不转发他人流量。
 - 系统设置里每一处写入都留有还原路径，退出、被杀、异常中断都会还原。
+
+## 界面
+
+<p align="center">
+<img alt="狐径面板" src="assets/panel.jpg" width="400">
+&nbsp;&nbsp;&nbsp;
+<img alt="托盘图标与右键菜单" src="assets/tray.jpg" width="270">
+</p>
+
+左：Slint 原生面板（半透明、无边框、动效），一眼看到延迟、可用节点、今日命中，以及 4 个常用入口。右：托盘图标与自绘右键菜单，代理地址可一键复制、项目地址可点开、带作者署名，退出也在菜单里。
 
 ## 这一版和旧版有什么不一样
 
