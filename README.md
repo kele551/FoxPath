@@ -11,14 +11,15 @@
 
 - 本仓库**不再公开任何源代码**，只保留可下载的安装包与升级文件。
 
-- Rust 新版发布后，安装包与升级文件同样放在本仓库 Releases；旧版用户直接下载安装包覆盖安装即可。
+- Rust 新版已发布（v1.1.1）：两个 exe 放在同一目录即用，程序自带 upgrade.json 校验的在线升级与同版本热更。旧版用户直接下载新版覆盖即可，无需卸载。
 
 ## 下载
 
 | 版本 | 状态 | 下载 |
 | --- | --- | --- |
-| Rust 新版 v1.1.1 | 制作中 | 敬请期待 |
-| 旧版 v1.3.0 | 已停止维护 | [FoxPath.exe](https://github.com/kele551/FoxPath/releases/latest/download/FoxPath.exe) |
+| Rust 新版 v1.1.1 | 当前版本 | [FoxPath.exe](https://github.com/kele551/FoxPath/releases/download/v1.1.1/FoxPath.exe)（面板） · [foxpathd.exe](https://github.com/kele551/FoxPath/releases/download/v1.1.1/foxpathd.exe)（后台） |
+| 升级清单 | 供程序自查 | [update.json](https://github.com/kele551/FoxPath/releases/latest/download/update.json) |
+| 旧版 v1.3.0 | 已停止维护 | [FoxPath.exe](https://github.com/kele551/FoxPath/releases/download/v1.3.0-legacy/FoxPath.exe) |
 
 ## 狐径是做什么的
 
@@ -30,7 +31,7 @@
 
 ## 说明
 
-- 安装包为单文件免安装程序，双击即用；首次运行会在程序目录生成配置与日志。
+- 免安装：把 FoxPath.exe 与 foxpathd.exe 放在同一目录，双击 FoxPath.exe 即用（面板会自动拉起后台），首次运行在程序目录生成配置与日志。
 
 - 运行日志与配置都在程序目录内，卸载只需删除程序目录。
 
