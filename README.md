@@ -48,7 +48,7 @@
 
 ## 狐径是做什么的
 
-在本机开一个轻量代理，只接管 GitHub 相关域名（`github.com`、`api.github.com`、`raw.githubusercontent.com`、`codeload.github.com`），把访问指向经过**真实 TLS 握手与吞吐实测**选出的官方 IP；程序退出或点「停止并还原」立即还原系统设置。
+在本机开一个轻量代理，只接管 GitHub 相关域名（`github.com`、`api.github.com`、`raw.githubusercontent.com`、`codeload.github.com`，以及 `github.githubassets.com`、`avatars.githubusercontent.com`、`objects.githubusercontent.com`、`gist.githubusercontent.com`），把访问指向经过**真实 TLS 握手与吞吐实测**选出的官方 IP；程序退出或点「停止并还原」立即还原系统设置。
 
 - 不改 hosts、不改系统 DNS、不需要管理员权限。
 - 只处理 GitHub 相关域名，不是通用代理，不转发他人流量。
