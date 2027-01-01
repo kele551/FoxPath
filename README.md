@@ -93,7 +93,13 @@
 
 ## 支持项目
 
-如果它帮你省了时间，可以请作者喝杯咖啡（点上方 ☕ 徽章）。反馈请走 [Issues](https://github.com/kele551/FoxPath/issues)。
+如果它帮你省了时间，可以请作者喝杯咖啡（点上方 ☕ 徽章跳到这里）。反馈请走 [Issues](https://github.com/kele551/FoxPath/issues)。
+
+<p align="center">
+<img alt="海风的赞赏码" src="assets/qr-sponsor.png" width="220">
+<br>
+<sub>微信扫一扫 · 海风的赞赏码</sub>
+</p>
 
 ## 作者
 
